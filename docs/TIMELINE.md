@@ -16,3 +16,4 @@ performance log). Times are US Central.
 | 21 Sep 2026 | Added the performance logger. Ran three PySR searches: a known-formula run, a setup check, and two full 500-iteration blind-test runs (about 3 minutes each) reaching R² ≈ 0.99999999 with identical equations | `Code/outputs/2026092*`, `Symbolic_Regression_Performance.xlsx` |
 | Late Sep to mid-Dec 2026 | Paused for personal reasons | No file changes in this period |
 | 18 Dec 2026 | Created this repository. Built SR Studio, a local web app that turns the notebook pipeline into a guided upload, configure, generate code, train and review workflow | Git history from this date |
+| 18 Dec 2026 | Added resource logging, baseline models (linear, polynomial, random forest, gplearn), an EDA step, multi-run consensus, a run history dashboard, PDF reports, and physical-law case studies with baseline results | Git history |
