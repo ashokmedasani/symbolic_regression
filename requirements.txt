@@ -1,0 +1,10 @@
+numpy==2.5.3
+pandas==3.0.5
+matplotlib==3.11.2
+scikit-learn==1.9.1
+openpyxl==3.1.5
+pysr==2.4.1
+jupyterlab==4.6.3
+ipykernel==7.3.0
+streamlit==1.68.0
+pytest==9.1.1
