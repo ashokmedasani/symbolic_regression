@@ -168,6 +168,19 @@ cols[1].metric("RMSE (test)", f"{m['rmse']:.4g}", f"{m['rmse'] - b['rmse']:+.4g}
 cols[2].metric("MAE (test)", f"{m['mae']:.4g}", f"{m['mae'] - b['mae']:+.4g} vs linear", delta_color="inverse")
 st.caption(f"Trained on {result.train_rows} rows, tested on {result.test_rows} held-out rows.")
 
+with st.expander("Compute resources for this run"):
+    r = result.resources
+    rc = st.columns(4)
+    rc[0].metric("Wall time", f"{r['wall_seconds']:.1f} s")
+    rc[1].metric("CPU time", f"{r['cpu_seconds']:.1f} s")
+    rc[2].metric("CPU use", f"{r['cpu_utilization_percent']:.0f}%", help="Share of all logical cores used on average.")
+    rc[3].metric("Peak RAM", f"{r['ram_peak_mib']:.0f} MiB", f"+{r['ram_added_mib']:.0f} MiB during fit")
+    st.caption(
+        f"{r['cpu_physical_cores']} physical / {r['cpu_logical_cores']} logical cores, "
+        f"{r['system_ram_total_mib'] / 1024:.1f} GiB RAM, {r['os']}. "
+        "Peaks are sampled twice a second, so very short spikes can be missed."
+    )
+
 plot_left, plot_right = st.columns(2)
 with plot_left:
     fig, ax = plt.subplots(figsize=(5, 4))

@@ -92,3 +92,24 @@ def test_run_experiment_and_save(df, tmp_path):
 def test_run_rejects_target_as_feature(df):
     with pytest.raises(ValueError):
         run_experiment(df, ["a", "y"], "y", SRConfig(), regressor_factory=FakeRegressor)
+
+
+def test_resource_monitor_records_time_and_memory():
+    from sr_studio.monitor import ResourceMonitor
+
+    with ResourceMonitor(interval=0.05) as mon:
+        sum(i * i for i in range(300_000))
+    r = mon.result
+    assert r["wall_seconds"] > 0
+    assert r["ram_peak_mib"] > 0
+    assert r["samples"] >= 2
+
+
+def test_run_records_resources(df, tmp_path):
+    import json
+
+    cfg = SRConfig(niterations=1)
+    result = run_experiment(df, ["a", "b"], "y", cfg, regressor_factory=FakeRegressor)
+    assert "ram_peak_mib" in result.resources
+    folder = save_run(result, cfg, "", ["a", "b"], "y", tmp_path)
+    assert "resources" in json.loads((folder / "summary.json").read_text())

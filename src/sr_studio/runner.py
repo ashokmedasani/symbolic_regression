@@ -15,6 +15,7 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import train_test_split
 
 from .config import SRConfig
+from .monitor import ResourceMonitor
 
 
 @dataclass
@@ -27,6 +28,7 @@ class RunResult:
     y_test: np.ndarray
     y_pred: np.ndarray
     fit_seconds: float
+    resources: dict[str, Any]
     train_rows: int
     test_rows: int
     extra: dict[str, Any] = field(default_factory=dict)
@@ -71,7 +73,8 @@ def run_experiment(
     factory = regressor_factory or _default_factory
     model = factory(**config.pysr_kwargs())
     started = time.perf_counter()
-    model.fit(X_train, y_train)
+    with ResourceMonitor() as monitor:
+        model.fit(X_train, y_train)
     fit_seconds = time.perf_counter() - started
 
     y_pred = np.asarray(model.predict(X_test))
@@ -102,6 +105,7 @@ def run_experiment(
         y_test=np.asarray(y_test),
         y_pred=y_pred,
         fit_seconds=fit_seconds,
+        resources=monitor.result,
         train_rows=len(X_train),
         test_rows=len(X_test),
     )
@@ -129,6 +133,8 @@ def save_run(
         "metrics": result.metrics,
         "linear_baseline_metrics": result.baseline_metrics,
         "fit_seconds": result.fit_seconds,
+        "resources": result.resources,
+        "predictor_count": len(features),
         "train_rows": result.train_rows,
         "test_rows": result.test_rows,
     }
