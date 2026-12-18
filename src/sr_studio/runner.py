@@ -141,6 +141,7 @@ def save_run(
         "target": target,
         "config": config.to_dict(),
         "selected_equation": result.selected_equation,
+        "selected_complexity": _complexity(result.selected_equation),
         "metrics": result.metrics,
         "linear_baseline_metrics": result.baseline_metrics,
         "baselines": [] if result.baselines is None else result.baselines.drop(columns="equation", errors="ignore").to_dict("records"),
@@ -154,3 +155,14 @@ def save_run(
         result.baselines.to_csv(folder / "baselines.csv", index=False)
     (folder / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return folder
+
+
+def _complexity(equation: str) -> int | None:
+    """Operator plus symbol count, a rough size measure comparable across runs."""
+    try:
+        import sympy as sp
+
+        expr = sp.sympify(equation)
+        return int(sp.count_ops(expr)) + len(expr.atoms(sp.Symbol, sp.Number))
+    except Exception:
+        return None

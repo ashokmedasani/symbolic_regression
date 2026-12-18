@@ -192,3 +192,22 @@ def test_consensus_finds_stable_terms(df, tmp_path):
     assert res.agreement == pytest.approx(12 / 15)
     folder = save_consensus(res, cfg, ["a", "b"], "y", tmp_path)
     assert (folder / "term_support.csv").exists()
+
+
+def test_history_loads_single_and_consensus_runs(df, tmp_path):
+    import time
+
+    from sr_studio.consensus import run_consensus, save_consensus
+    from sr_studio.history import config_diff, load_runs
+
+    cfg = SRConfig(niterations=1)
+    save_run(run_experiment(df, ["a", "b"], "y", cfg, regressor_factory=FakeRegressor), cfg, "", ["a", "b"], "y", tmp_path)
+    time.sleep(1.1)  # folders are named by second
+    cfg2 = SRConfig(niterations=3)
+    res = run_consensus(df, ["a", "b"], "y", cfg2, n_runs=2, regressor_factory=SeededFake)
+    save_consensus(res, cfg2, ["a", "b"], "y", tmp_path)
+    runs = load_runs(tmp_path)
+    assert set(runs["kind"]) == {"single", "consensus"}
+    assert runs["complexity"].notna().all()
+    diff = config_diff(tmp_path, runs["run"].iloc[0], runs["run"].iloc[1])
+    assert "niterations" in set(diff["setting"])

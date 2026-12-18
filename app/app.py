@@ -28,7 +28,8 @@ st.set_page_config(page_title="SR Studio", page_icon="∑", layout="wide")
 st.title("SR Studio")
 st.caption(
     "Discover readable equations from your own data with symbolic regression. "
-    "Everything runs locally; your dataset is never uploaded to a server."
+    "Everything runs locally; your dataset is never uploaded to a server. "
+    "Saved runs can be compared on the **Run history** page in the sidebar."
 )
 
 # ---------------------------------------------------------------- 1. Data
