@@ -141,3 +141,54 @@ def test_eda_tables_and_hints(df):
     for fig in (eda.correlation_heatmap(df, ["a", "b", "y"]), eda.distribution_grid(df, ["a", "b"]),
                 eda.target_scatter_grid(df, ["a", "b"], "y")):
         assert fig.axes
+
+
+class SeededFake:
+    """Most seeds find 2.0*a + 1.0*b; seed 44 adds a spurious log(b) term."""
+
+    def __init__(self, random_state=0, **kwargs):
+        self.seed = random_state
+
+    def fit(self, X, y):
+        return self
+
+    def _expr(self):
+        a, b = sp.symbols("a b")
+        jitter = sp.Float(1e-3 * (self.seed % 3))
+        expr = (sp.Float(2.0) + jitter) * a + sp.Float(1.0) * b
+        if self.seed == 44:
+            expr += sp.Float(0.01) * sp.log(b)
+        return expr
+
+    def predict(self, X):
+        f = sp.lambdify(sp.symbols("a b"), self._expr(), "numpy")
+        return f(X["a"].to_numpy(), X["b"].to_numpy())
+
+    def sympy(self):
+        return self._expr()
+
+
+def test_skeleton_replaces_constants():
+    from sr_studio.consensus import skeleton, term_skeletons
+
+    a, b = sp.symbols("a b")
+    assert sp.sstr(skeleton(2.5 * a + 0.3 * b)) == sp.sstr(skeleton(1.1 * a + 7.0 * b))
+    assert term_skeletons(3.0 * a**2 + 4.0 * a * b + 1.5) == {"a**2", "a*b", "constant"}
+
+
+def test_consensus_finds_stable_terms(df, tmp_path):
+    from sr_studio.consensus import run_consensus, save_consensus
+
+    cfg = SRConfig(random_state=42)
+    calls = []
+    res = run_consensus(df, ["a", "b"], "y", cfg, n_runs=5, use_splits=True,
+                        regressor_factory=SeededFake, progress=lambda d, t, l: calls.append((d, t)))
+    assert len(res.runs) == 15
+    assert calls[-1] == (15, 15)
+    support = res.term_support.set_index("term")["support"]
+    assert support["a"] == 1.0 and support["b"] == 1.0
+    assert support["log(b)"] < 0.5  # the one-off term is flagged as weak
+    assert "log" not in res.consensus_skeleton
+    assert res.agreement == pytest.approx(12 / 15)
+    folder = save_consensus(res, cfg, ["a", "b"], "y", tmp_path)
+    assert (folder / "term_support.csv").exists()

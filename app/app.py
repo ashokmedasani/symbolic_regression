@@ -18,6 +18,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from sr_studio import eda  # noqa: E402
+from sr_studio.consensus import run_consensus, save_consensus  # noqa: E402
 from sr_studio import SRConfig, check_table, generate_script, load_table, run_experiment, save_run  # noqa: E402
 from sr_studio.config import BINARY_OPERATOR_CHOICES, UNARY_OPERATOR_CHOICES  # noqa: E402
 
@@ -184,69 +185,121 @@ if st.button("Start training", type="primary", disabled=bool(problems)):
     st.session_state["result"] = result
     st.session_state["run_folder"] = save_run(result, config, script, features, target, RUNS_DIR)
 
-result = st.session_state.get("result")
-if result is None:
-    st.stop()
+def show_results(result):
 
-st.success(f"Done in {result.fit_seconds:.1f} s. Run saved to `{st.session_state['run_folder']}`.")
-st.subheader("Selected equation")
-if result.selected_latex:
-    st.latex(f"{target} = {result.selected_latex}")
-else:
-    st.code(result.selected_equation)
+    st.success(f"Done in {result.fit_seconds:.1f} s. Run saved to `{st.session_state['run_folder']}`.")
+    st.subheader("Selected equation")
+    if result.selected_latex:
+        st.latex(f"{target} = {result.selected_latex}")
+    else:
+        st.code(result.selected_equation)
 
-m = result.metrics
-b = result.baseline_metrics
-cols = st.columns(3)
-cols[0].metric("R² (test)", f"{m['r2']:.6f}", f"{m['r2'] - b['r2']:+.4f} vs linear")
-cols[1].metric("RMSE (test)", f"{m['rmse']:.4g}", f"{m['rmse'] - b['rmse']:+.4g} vs linear", delta_color="inverse")
-cols[2].metric("MAE (test)", f"{m['mae']:.4g}", f"{m['mae'] - b['mae']:+.4g} vs linear", delta_color="inverse")
-st.caption(f"Trained on {result.train_rows} rows, tested on {result.test_rows} held-out rows.")
+    m = result.metrics
+    b = result.baseline_metrics
+    cols = st.columns(3)
+    cols[0].metric("R² (test)", f"{m['r2']:.6f}", f"{m['r2'] - b['r2']:+.4f} vs linear")
+    cols[1].metric("RMSE (test)", f"{m['rmse']:.4g}", f"{m['rmse'] - b['rmse']:+.4g} vs linear", delta_color="inverse")
+    cols[2].metric("MAE (test)", f"{m['mae']:.4g}", f"{m['mae'] - b['mae']:+.4g} vs linear", delta_color="inverse")
+    st.caption(f"Trained on {result.train_rows} rows, tested on {result.test_rows} held-out rows.")
 
-with st.expander("Compute resources for this run"):
-    r = result.resources
-    rc = st.columns(4)
-    rc[0].metric("Wall time", f"{r['wall_seconds']:.1f} s")
-    rc[1].metric("CPU time", f"{r['cpu_seconds']:.1f} s")
-    rc[2].metric("CPU use", f"{r['cpu_utilization_percent']:.0f}%", help="Share of all logical cores used on average.")
-    rc[3].metric("Peak RAM", f"{r['ram_peak_mib']:.0f} MiB", f"+{r['ram_added_mib']:.0f} MiB during fit")
-    st.caption(
-        f"{r['cpu_physical_cores']} physical / {r['cpu_logical_cores']} logical cores, "
-        f"{r['system_ram_total_mib'] / 1024:.1f} GiB RAM, {r['os']}. "
-        "Peaks are sampled twice a second, so very short spikes can be missed."
+    with st.expander("Compute resources for this run"):
+        r = result.resources
+        rc = st.columns(4)
+        rc[0].metric("Wall time", f"{r['wall_seconds']:.1f} s")
+        rc[1].metric("CPU time", f"{r['cpu_seconds']:.1f} s")
+        rc[2].metric("CPU use", f"{r['cpu_utilization_percent']:.0f}%", help="Share of all logical cores used on average.")
+        rc[3].metric("Peak RAM", f"{r['ram_peak_mib']:.0f} MiB", f"+{r['ram_added_mib']:.0f} MiB during fit")
+        st.caption(
+            f"{r['cpu_physical_cores']} physical / {r['cpu_logical_cores']} logical cores, "
+            f"{r['system_ram_total_mib'] / 1024:.1f} GiB RAM, {r['os']}. "
+            "Peaks are sampled twice a second, so very short spikes can be missed."
+        )
+
+    plot_left, plot_right = st.columns(2)
+    with plot_left:
+        fig, ax = plt.subplots(figsize=(5, 4))
+        ax.scatter(result.y_test, result.y_pred, s=18)
+        lo = min(result.y_test.min(), result.y_pred.min())
+        hi = max(result.y_test.max(), result.y_pred.max())
+        ax.plot([lo, hi], [lo, hi], linestyle="--", linewidth=1)
+        ax.set_xlabel("Actual")
+        ax.set_ylabel("Predicted")
+        ax.set_title("Held-out predictions")
+        st.pyplot(fig)
+    with plot_right:
+        fig, ax = plt.subplots(figsize=(5, 4))
+        eq = result.equations
+        ax.plot(eq["complexity"], eq["loss"], marker="o")
+        ax.set_yscale("log")
+        ax.set_xlabel("Complexity")
+        ax.set_ylabel("Loss (log scale)")
+        ax.set_title("Accuracy vs. simplicity (Pareto front)")
+        st.pyplot(fig)
+
+    if result.baselines is not None:
+        st.subheader("Comparison with baseline models")
+        pysr_row = {"model": "PySR (this run)", **result.metrics, "fit_seconds": round(result.fit_seconds, 3),
+                    "equation": result.selected_equation}
+        table = pd.concat([pd.DataFrame([pysr_row]), result.baselines], ignore_index=True)
+        st.dataframe(table, width="stretch", hide_index=True)
+        st.caption("All models use the same training rows and are scored on the same held-out rows.")
+
+    st.subheader("All candidate equations")
+    st.dataframe(result.equations, width="stretch")
+    st.download_button(
+        "Download equations (CSV)", result.equations.to_csv(index=False), file_name="equations.csv"
     )
 
-plot_left, plot_right = st.columns(2)
-with plot_left:
-    fig, ax = plt.subplots(figsize=(5, 4))
-    ax.scatter(result.y_test, result.y_pred, s=18)
-    lo = min(result.y_test.min(), result.y_pred.min())
-    hi = max(result.y_test.max(), result.y_pred.max())
-    ax.plot([lo, hi], [lo, hi], linestyle="--", linewidth=1)
-    ax.set_xlabel("Actual")
-    ax.set_ylabel("Predicted")
-    ax.set_title("Held-out predictions")
-    st.pyplot(fig)
-with plot_right:
-    fig, ax = plt.subplots(figsize=(5, 4))
-    eq = result.equations
-    ax.plot(eq["complexity"], eq["loss"], marker="o")
-    ax.set_yscale("log")
-    ax.set_xlabel("Complexity")
-    ax.set_ylabel("Loss (log scale)")
-    ax.set_title("Accuracy vs. simplicity (Pareto front)")
-    st.pyplot(fig)
 
-if result.baselines is not None:
-    st.subheader("Comparison with baseline models")
-    pysr_row = {"model": "PySR (this run)", **result.metrics, "fit_seconds": round(result.fit_seconds, 3),
-                "equation": result.selected_equation}
-    table = pd.concat([pd.DataFrame([pysr_row]), result.baselines], ignore_index=True)
-    st.dataframe(table, width="stretch", hide_index=True)
-    st.caption("All models use the same training rows and are scored on the same held-out rows.")
+if st.session_state.get("result") is not None:
+    show_results(st.session_state["result"])
 
-st.subheader("All candidate equations")
-st.dataframe(result.equations, width="stretch")
-st.download_button(
-    "Download equations (CSV)", result.equations.to_csv(index=False), file_name="equations.csv"
+# ---------------------------------------------------------------- 7. Consensus
+st.header("7. Multi-run consensus")
+st.markdown(
+    "One run of a random search can include terms that are artifacts of that run. "
+    "Consensus repeats the search with different seeds (and optionally on the odd-row and "
+    "even-row halves of the training data), groups equations by structure with constants "
+    "replaced by **C**, and reports how often each term appears. Terms found in most runs "
+    "are the ones to trust."
 )
+cc = st.columns(3)
+n_runs = cc[0].number_input("Runs per data subset", 2, 50, 5)
+use_splits = cc[1].checkbox("Also run on odd and even row halves", value=False)
+total_runs = n_runs * (3 if use_splits else 1)
+cc[2].metric("Total searches", total_runs)
+st.caption("Each search uses the settings above. Total time is roughly one training run multiplied by this number.")
+
+if st.button("Run consensus", disabled=bool(problems)):
+    bar = st.progress(0.0, text="Starting...")
+
+    def _progress(done, total, label):
+        bar.progress(done / total, text=f"Search {min(done + 1, total)} of {total}: {label}")
+
+    try:
+        consensus = run_consensus(df, features, target, config, int(n_runs), use_splits, progress=_progress)
+    except Exception as exc:
+        st.error(f"Consensus failed: {exc}")
+        st.stop()
+    st.session_state["consensus"] = consensus
+    st.session_state["consensus_folder"] = save_consensus(consensus, config, features, target, RUNS_DIR)
+
+consensus = st.session_state.get("consensus")
+if consensus is not None:
+    st.success(f"Saved to `{st.session_state['consensus_folder']}`.")
+    k = st.columns(3)
+    k[0].metric("Agreement", f"{consensus.agreement:.0%}", help="Share of runs in the largest structural group.")
+    k[1].metric("Consensus R² (test)", f"{consensus.consensus_test_r2:.6f}")
+    k[2].metric("Distinct structures", len(consensus.skeleton_counts))
+    st.markdown("**Consensus equation** (best held-out member of the largest group)")
+    st.code(f"{target} = {consensus.consensus_equation}")
+    st.markdown("**Structure**")
+    st.code(f"{target} = {consensus.consensus_skeleton}")
+    t1, t2, t3 = st.tabs(["Term support", "Structures", "All runs"])
+    with t1:
+        st.dataframe(consensus.term_support, width="stretch", hide_index=True)
+        st.caption("Support is the share of runs whose equation contains the term (coefficients ignored).")
+    with t2:
+        st.dataframe(consensus.skeleton_counts, width="stretch", hide_index=True)
+    with t3:
+        st.dataframe(consensus.runs, width="stretch", hide_index=True)
