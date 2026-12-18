@@ -128,3 +128,16 @@ def test_baselines_score_every_model(df):
     if "gplearn symbolic regression" in set(table["model"]):
         eq = table.set_index("model").loc["gplearn symbolic regression", "equation"]
         assert "X0" not in eq  # placeholders replaced by column names
+
+
+def test_eda_tables_and_hints(df):
+    from sr_studio import eda
+
+    corr = eda.correlation_with_target(df, ["a", "b"], "y")
+    assert corr.iloc[0]["predictor"] == "a"  # y = 2a + b, so a correlates most
+    out = eda.outlier_table(df, ["a", "b", "y"])
+    assert set(out["column"]) == {"a", "b", "y"}
+    assert isinstance(eda.operator_hints(df, ["a", "b"], "y"), list)
+    for fig in (eda.correlation_heatmap(df, ["a", "b", "y"]), eda.distribution_grid(df, ["a", "b"]),
+                eda.target_scatter_grid(df, ["a", "b"], "y")):
+        assert fig.axes

@@ -17,6 +17,7 @@ import streamlit as st
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
+from sr_studio import eda  # noqa: E402
 from sr_studio import SRConfig, check_table, generate_script, load_table, run_experiment, save_run  # noqa: E402
 from sr_studio.config import BINARY_OPERATOR_CHOICES, UNARY_OPERATOR_CHOICES  # noqa: E402
 
@@ -65,8 +66,35 @@ features = st.multiselect(
     "Predictors", [c for c in numeric if c != target], default=[c for c in numeric if c != target]
 )
 
-# ---------------------------------------------------------------- 3. Settings
-st.header("3. Symbolic regression settings")
+# ---------------------------------------------------------------- 3. Explore
+st.header("3. Explore the data")
+if features:
+    eda_cols = features + [target]
+    for hint in eda.operator_hints(df, features, target):
+        st.info(hint)
+    tab_corr, tab_dist, tab_scatter, tab_out, tab_sum = st.tabs(
+        ["Correlations", "Distributions", "Target vs. predictors", "Outliers", "Summary"]
+    )
+    with tab_corr:
+        st.dataframe(eda.correlation_with_target(df, features, target), width="stretch", hide_index=True)
+        st.caption(
+            "Spearman much higher than Pearson suggests a monotonic but non-linear relationship, "
+            "which symbolic regression is well suited to find."
+        )
+        st.pyplot(eda.correlation_heatmap(df, eda_cols))
+    with tab_dist:
+        st.pyplot(eda.distribution_grid(df, eda_cols))
+    with tab_scatter:
+        st.pyplot(eda.target_scatter_grid(df, features, target))
+    with tab_out:
+        st.dataframe(eda.outlier_table(df, eda_cols), width="stretch", hide_index=True)
+        st.caption("Values beyond 1.5 × IQR from the quartiles. Extreme rows can dominate the squared-error loss.")
+    with tab_sum:
+        st.dataframe(eda.summary_table(df, eda_cols), width="stretch")
+    plt.close("all")
+
+# ---------------------------------------------------------------- 4. Settings
+st.header("4. Symbolic regression settings")
 defaults = SRConfig()
 left, right = st.columns(2)
 with left:
@@ -133,15 +161,15 @@ if not features:
 for problem in problems:
     st.error(problem)
 
-# ---------------------------------------------------------------- 4. Code
-st.header("4. Generated code")
+# ---------------------------------------------------------------- 5. Code
+st.header("5. Generated code")
 script = generate_script(config, uploaded.name, features, target)
 st.caption("This script reproduces the run outside the app. Download it to rerun or share.")
 st.code(script, language="python")
 st.download_button("Download script", script, file_name="sr_run.py", mime="text/x-python")
 
-# ---------------------------------------------------------------- 5. Train
-st.header("5. Train and review results")
+# ---------------------------------------------------------------- 6. Train
+st.header("6. Train and review results")
 st.caption(
     "The first run in a session sets up Julia and can take several minutes. "
     "Start with fewer iterations for a quick check."
