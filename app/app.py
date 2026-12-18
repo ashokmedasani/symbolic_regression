@@ -18,6 +18,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from sr_studio import eda  # noqa: E402
+from sr_studio.report import build_report  # noqa: E402
 from sr_studio.consensus import run_consensus, save_consensus  # noqa: E402
 from sr_studio import SRConfig, check_table, generate_script, load_table, run_experiment, save_run  # noqa: E402
 from sr_studio.config import BINARY_OPERATOR_CHOICES, UNARY_OPERATOR_CHOICES  # noqa: E402
@@ -185,6 +186,9 @@ if st.button("Start training", type="primary", disabled=bool(problems)):
             st.stop()
     st.session_state["result"] = result
     st.session_state["run_folder"] = save_run(result, config, script, features, target, RUNS_DIR)
+    pdf_bytes = build_report(result, config, features, target, uploaded.name)
+    (st.session_state["run_folder"] / "report.pdf").write_bytes(pdf_bytes)
+    st.session_state["report_pdf"] = pdf_bytes
 
 def show_results(result):
 
@@ -250,6 +254,12 @@ def show_results(result):
     st.download_button(
         "Download equations (CSV)", result.equations.to_csv(index=False), file_name="equations.csv"
     )
+
+    pdf_bytes = st.session_state.get("report_pdf")
+    if pdf_bytes:
+        st.download_button(
+            "Download PDF report", pdf_bytes, file_name="sr_report.pdf", mime="application/pdf", type="primary"
+        )
 
 
 if st.session_state.get("result") is not None:

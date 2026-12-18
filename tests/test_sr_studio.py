@@ -211,3 +211,13 @@ def test_history_loads_single_and_consensus_runs(df, tmp_path):
     assert runs["complexity"].notna().all()
     diff = config_diff(tmp_path, runs["run"].iloc[0], runs["run"].iloc[1])
     assert "niterations" in set(diff["setting"])
+
+
+def test_pdf_report_has_three_pages(df):
+    from sr_studio.report import build_report
+
+    cfg = SRConfig(niterations=1)
+    result = run_experiment(df, ["a", "b"], "y", cfg, regressor_factory=FakeRegressor)
+    pdf = build_report(result, cfg, ["a", "b"], "y", "data.csv")
+    assert pdf.startswith(b"%PDF")
+    assert pdf.count(b"/Type /Page") - pdf.count(b"/Type /Pages") == 3
