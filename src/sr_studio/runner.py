@@ -14,6 +14,7 @@ import pandas as pd
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import train_test_split
 
+from .baselines import run_baselines
 from .config import SRConfig
 from .monitor import ResourceMonitor
 
@@ -25,6 +26,7 @@ class RunResult:
     selected_latex: str | None
     metrics: dict[str, float]
     baseline_metrics: dict[str, float]
+    baselines: pd.DataFrame | None
     y_test: np.ndarray
     y_pred: np.ndarray
     fit_seconds: float
@@ -85,6 +87,14 @@ def run_experiment(
 
     baseline = LinearRegression().fit(X_train, y_train)
     baseline_metrics = score(y_test, baseline.predict(X_test))
+    baselines = None
+    if config.run_baselines:
+        baselines = run_baselines(
+            X_train, X_test, y_train, y_test,
+            operators=config.binary_operators + config.unary_operators,
+            random_state=config.random_state,
+            include_gplearn=config.include_gplearn,
+        )
 
     expression = model.sympy()
     try:
@@ -102,6 +112,7 @@ def run_experiment(
         selected_latex=latex,
         metrics=metrics,
         baseline_metrics=baseline_metrics,
+        baselines=baselines,
         y_test=np.asarray(y_test),
         y_pred=y_pred,
         fit_seconds=fit_seconds,
@@ -132,11 +143,14 @@ def save_run(
         "selected_equation": result.selected_equation,
         "metrics": result.metrics,
         "linear_baseline_metrics": result.baseline_metrics,
+        "baselines": [] if result.baselines is None else result.baselines.drop(columns="equation", errors="ignore").to_dict("records"),
         "fit_seconds": result.fit_seconds,
         "resources": result.resources,
         "predictor_count": len(features),
         "train_rows": result.train_rows,
         "test_rows": result.test_rows,
     }
+    if result.baselines is not None:
+        result.baselines.to_csv(folder / "baselines.csv", index=False)
     (folder / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return folder

@@ -9,3 +9,4 @@ ipykernel==7.3.0
 streamlit==1.68.0
 pytest==9.1.1
 psutil==7.2.2
+gplearn==0.4.3

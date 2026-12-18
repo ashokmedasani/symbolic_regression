@@ -113,3 +113,18 @@ def test_run_records_resources(df, tmp_path):
     assert "ram_peak_mib" in result.resources
     folder = save_run(result, cfg, "", ["a", "b"], "y", tmp_path)
     assert "resources" in json.loads((folder / "summary.json").read_text())
+
+
+def test_baselines_score_every_model(df):
+    from sklearn.model_selection import train_test_split
+
+    from sr_studio.baselines import run_baselines
+
+    X_train, X_test, y_train, y_test = train_test_split(df[["a", "b"]], df["y"], test_size=0.2, random_state=0)
+    table = run_baselines(X_train, X_test, y_train, y_test, ["+", "*"], include_gplearn=True)
+    assert {"Linear regression", "Random forest", "Polynomial regression (deg 2)"} <= set(table["model"])
+    linear = table.set_index("model").loc["Linear regression"]
+    assert linear["r2"] > 0.999  # y is exactly linear in a and b
+    if "gplearn symbolic regression" in set(table["model"]):
+        eq = table.set_index("model").loc["gplearn symbolic regression", "equation"]
+        assert "X0" not in eq  # placeholders replaced by column names

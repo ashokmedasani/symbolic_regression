@@ -104,6 +104,11 @@ with right:
         help="Deterministic runs must be serial.",
     )
     timeout = st.number_input("Time limit in seconds (0 = none)", 0, 86_400, 0, step=60)
+    run_baselines_opt = st.checkbox(
+        "Compare against baseline models", value=True,
+        help="Linear, polynomial (degree 2), random forest and gplearn on the same split.",
+    )
+    include_gplearn = st.checkbox("Include gplearn", value=True, disabled=not run_baselines_opt)
 
 config = SRConfig(
     binary_operators=binary_ops,
@@ -119,6 +124,8 @@ config = SRConfig(
     deterministic=deterministic,
     parallelism="serial" if deterministic else parallelism,
     test_size=test_pct / 100,
+    run_baselines=run_baselines_opt,
+    include_gplearn=include_gplearn,
 )
 problems = config.validate()
 if not features:
@@ -201,6 +208,14 @@ with plot_right:
     ax.set_ylabel("Loss (log scale)")
     ax.set_title("Accuracy vs. simplicity (Pareto front)")
     st.pyplot(fig)
+
+if result.baselines is not None:
+    st.subheader("Comparison with baseline models")
+    pysr_row = {"model": "PySR (this run)", **result.metrics, "fit_seconds": round(result.fit_seconds, 3),
+                "equation": result.selected_equation}
+    table = pd.concat([pd.DataFrame([pysr_row]), result.baselines], ignore_index=True)
+    st.dataframe(table, width="stretch", hide_index=True)
+    st.caption("All models use the same training rows and are scored on the same held-out rows.")
 
 st.subheader("All candidate equations")
 st.dataframe(result.equations, width="stretch")

@@ -40,6 +40,8 @@ class SRConfig:
     # Evaluation
     test_size: float = 0.20
     model_selection: str = "best"  # best | accuracy | score
+    run_baselines: bool = True
+    include_gplearn: bool = True
 
     def validate(self) -> list[str]:
         """Return a list of human-readable problems; empty means valid."""
