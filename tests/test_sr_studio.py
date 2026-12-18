@@ -1,0 +1,94 @@
+"""Tests for SR Studio that run without Julia, using a stand-in regressor."""
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+import sympy as sp
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from sr_studio import SRConfig, check_table, generate_script, load_table, run_experiment, save_run  # noqa: E402
+
+
+class FakeRegressor:
+    """Mimics the parts of PySRRegressor the app uses: fits y = 2*a + b exactly."""
+
+    def __init__(self, **kwargs):
+        self.kwargs = kwargs
+
+    def fit(self, X, y):
+        self.columns = list(X.columns)
+        self.equations_ = pd.DataFrame(
+            {"complexity": [1, 5], "loss": [10.0, 0.0], "score": [0.0, 2.0],
+             "equation": ["3.0", "2*a + b"]}
+        )
+        return self
+
+    def predict(self, X):
+        return 2 * X["a"].to_numpy() + X["b"].to_numpy()
+
+    def sympy(self):
+        a, b = sp.symbols("a b")
+        return 2 * a + b
+
+
+@pytest.fixture
+def df():
+    rng = np.random.default_rng(0)
+    a, b = rng.uniform(0, 10, 50), rng.uniform(0, 10, 50)
+    return pd.DataFrame({"a": a, "b": b, "label": ["x"] * 50, "y": 2 * a + b})
+
+
+def test_default_config_is_valid():
+    assert SRConfig().validate() == []
+
+
+def test_power_constraint_only_when_power_used():
+    assert "constraints" in SRConfig().pysr_kwargs()
+    assert "constraints" not in SRConfig(binary_operators=["+", "*"]).pysr_kwargs()
+
+
+def test_deterministic_requires_serial():
+    problems = SRConfig(deterministic=True, parallelism="multithreading").validate()
+    assert any("serial" in p for p in problems)
+
+
+def test_check_table_flags_non_numeric_and_missing(df):
+    df.loc[0, "a"] = np.nan
+    check = check_table(df)
+    assert "label" in check.non_numeric_columns
+    assert check.columns_with_missing == {"a": 1}
+    assert not check.ok
+
+
+def test_load_csv_roundtrip(df):
+    loaded = load_table("data.csv", df.to_csv(index=False).encode())
+    assert list(loaded.columns) == list(df.columns)
+
+
+def test_generated_script_compiles_and_has_settings():
+    cfg = SRConfig(niterations=7, unary_operators=["exp"])
+    script = generate_script(cfg, "my data.xlsx", ["a", "b"], "y")
+    compile(script, "sr_run.py", "exec")
+    assert "'niterations': 7" in script
+    assert "read_excel" in script
+    assert "['a', 'b']" in script
+
+
+def test_run_experiment_and_save(df, tmp_path):
+    cfg = SRConfig(niterations=1)
+    result = run_experiment(df, ["a", "b"], "y", cfg, regressor_factory=FakeRegressor)
+    assert result.metrics["r2"] == pytest.approx(1.0)
+    assert result.test_rows == 10 and result.train_rows == 40
+    assert "2*a" in result.selected_equation
+    folder = save_run(result, cfg, "print(1)", ["a", "b"], "y", tmp_path)
+    assert (folder / "summary.json").exists()
+    assert (folder / "equations.csv").exists()
+
+
+def test_run_rejects_target_as_feature(df):
+    with pytest.raises(ValueError):
+        run_experiment(df, ["a", "y"], "y", SRConfig(), regressor_factory=FakeRegressor)
