@@ -236,3 +236,7 @@ def test_case_study_generator_matches_laws(tmp_path, monkeypatch):
     ratio = gas["P_kpa"] / (8.314 * gas["n_mol"] * gas["T_kelvin"] / gas["V_litres"])
     assert abs(ratio.mean() - 1) < 0.01
     assert len(list(tmp_path.glob("*.csv"))) == 3
+
+
+def test_pysr_writes_equation_files_to_temp_folder():
+    assert SRConfig().pysr_kwargs()["temp_equation_file"] is True

@@ -81,6 +81,11 @@ class SRConfig:
             "parallelism": self.parallelism,
             "model_selection": self.model_selection,
             "progress": False,
+            # PySR rewrites hall_of_fame.csv many times per second. Inside a
+            # synced or scanned folder (OneDrive, Defender) on Windows those
+            # writes can fail with "Invalid argument", so write them to the
+            # system temp folder instead. Results are saved under runs/ anyway.
+            "temp_equation_file": True,
         }
         if "^" in self.binary_operators and self.limit_power_exponent:
             # Base may be any size, exponent limited to a constant or variable.

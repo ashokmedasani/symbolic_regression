@@ -17,3 +17,6 @@ runs/
 # OS
 .DS_Store
 Thumbs.db
+
+# PySR equation files written next to the working folder
+outputs/
