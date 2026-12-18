@@ -221,3 +221,18 @@ def test_pdf_report_has_three_pages(df):
     pdf = build_report(result, cfg, ["a", "b"], "y", "data.csv")
     assert pdf.startswith(b"%PDF")
     assert pdf.count(b"/Type /Page") - pdf.count(b"/Type /Pages") == 3
+
+
+def test_case_study_generator_matches_laws(tmp_path, monkeypatch):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "gen", Path(__file__).resolve().parents[1] / "case_studies" / "generate_datasets.py")
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    monkeypatch.setattr(gen, "OUT", tmp_path)
+    gen.main()
+    gas = pd.read_csv(tmp_path / "ideal_gas.csv")
+    ratio = gas["P_kpa"] / (8.314 * gas["n_mol"] * gas["T_kelvin"] / gas["V_litres"])
+    assert abs(ratio.mean() - 1) < 0.01
+    assert len(list(tmp_path.glob("*.csv"))) == 3
